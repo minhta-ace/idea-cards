@@ -44,46 +44,46 @@ const GUIDE = {
     ] }
   ],
   vi: [
-    { art: 'question bulb', title: 'Ứng dụng này là gì?', lines: [
-      'Một người bạn cùng suy nghĩ, dưới dạng những tấm thẻ. Nó dẫn bạn từ một cảm giác mơ hồ, hay chưa có gì cả, đến một ý tưởng kinh doanh nhỏ có thể thử nghiệm.',
-      'Ứng dụng đi theo năm bước của tư duy thiết kế: Thấu cảm, Xác định, Lên ý tưởng, Tạo mẫu và Kiểm thử. Sau đó bạn làm thêm một vòng với những gì đã học được.'
+    { art: 'question bulb', title: 'App này để làm gì?', lines: [
+      'Để bạn nghĩ ra một ý tưởng kinh doanh, dù bây giờ trong đầu chưa có gì. App hỏi, bạn trả lời, từ từ mọi thứ rõ ra.',
+      'Có năm bước: Thấu hiểu, Chọn vấn đề, Tìm ý tưởng, Làm mẫu, Thử nghiệm. Xong một vòng thì làm lại vòng nữa cho hay hơn.'
     ] },
-    { art: 'stairs flag', title: 'Cách sử dụng', lines: [
-      'Bắt đầu với một ý tưởng, hoặc chọn “Bắt đầu từ số 0” để bước 1 giúp bạn tìm vấn đề.',
-      'Làm từng thẻ một. Viết hoặc vẽ điều đầu tiên nảy ra trong đầu.',
-      'Bí rồi? Xem ví dụ, đổi câu hỏi hoặc đi tiếp. Bạn luôn có thể quay lại.',
-      'Rời màn hình giữa các bước. Nói chuyện với người thật và mang về những gì bạn nghe được.',
-      'Kết thúc bằng việc đọc bản tóm tắt. Rồi chọn một việc nhỏ cho ngày hôm sau.'
+    { art: 'stairs flag', title: 'Dùng sao?', lines: [
+      'Có ý tưởng rồi thì ghi vào. Chưa có thì bấm “Chưa có ý tưởng”, bước 1 sẽ giúp bạn tìm.',
+      'Mỗi lần một thẻ. Nghĩ ra gì trước thì viết hoặc vẽ cái đó.',
+      'Bí thì xem ví dụ, đổi câu khác hoặc bỏ qua, lát quay lại.',
+      'Đừng ngồi mãi với điện thoại. Đi hỏi người thật rồi về ghi tiếp.',
+      'Cuối buổi đọc lại phần Tóm tắt, chọn một việc nhỏ để mai làm.'
     ] },
-    { art: 'clock star', title: 'Thời điểm tốt nhất trong ngày', lines: [
-      'Khi bạn tỉnh táo, thường là buổi sáng: Xác định và Kiểm thử. Hai bước này cần phán đoán rõ ràng.',
-      'Khi bạn thư giãn hoặc hơi mệt, thường là buổi tối: Lên ý tưởng. Đầu óc lang thang dễ tạo ra những kết nối lạ.',
-      'Giờ ăn trưa hoặc lúc đang di chuyển: Thấu cảm. Con người và vấn đề của họ ở ngay quanh bạn.',
-      'Mỗi người mỗi khác. Tuần này hãy thử hai khung giờ và giữ lại khung giờ mà câu trả lời đến dễ dàng.'
+    { art: 'clock star', title: 'Dùng lúc nào là hay nhất?', lines: [
+      'Lúc tỉnh táo, thường là buổi sáng: Chọn vấn đề và Thử nghiệm, vì cần đầu óc rõ ràng.',
+      'Lúc thảnh thơi, thường là buổi tối: Tìm ý tưởng. Đầu óc lan man mới hay ra ý lạ.',
+      'Giờ ăn trưa hoặc lúc đi đường: Thấu hiểu. Quanh bạn toàn chuyện để ghi.',
+      'Mỗi người mỗi khác. Thử hai khung giờ xem lúc nào bạn nghĩ dễ hơn.'
     ] },
-    { art: 'house pencil', title: 'Chuẩn bị không gian', lines: [
-      'Dọn một góc nhỏ. Chỉ giữ lại ứng dụng này, một ly nước, giấy và bút.',
-      'Nếu được, hãy ngồi gần cửa sổ hoặc nơi có ánh sáng dịu.',
-      'Bật chế độ Không làm phiền. Báo với người xung quanh rằng bạn cần 25 phút.',
-      'Khi cần ý tưởng mới, hãy đổi chỗ: quán cà phê, ghế đá công viên hoặc đi bộ thong thả.'
+    { art: 'house pencil', title: 'Chuẩn bị chỗ ngồi', lines: [
+      'Dọn gọn một góc. Chỉ để điện thoại, ly nước, giấy với bút.',
+      'Có cửa sổ thì ngồi gần cửa sổ, không thì chọn chỗ đèn dịu.',
+      'Tắt thông báo. Dặn mọi người cho bạn 25 phút.',
+      'Bí ý tưởng thì đổi chỗ: ra quán cà phê, ghế đá, hoặc đi bộ một vòng.'
     ] },
-    { art: 'heart thought', title: 'Chuẩn bị tâm trạng', lines: [
-      'Hít thở chậm năm lần trước tấm thẻ đầu tiên.',
-      'Cho phép mình viết câu trả lời dở. Không ai chấm điểm cả.',
-      'Khởi động bằng một câu trả lời dễ hoặc ngớ ngẩn.',
-      'Nếu thấy căng thẳng, hãy vẽ thay vì viết.'
+    { art: 'heart thought', title: 'Cho đầu óc thoải mái', lines: [
+      'Hít thở chậm năm cái rồi hãy mở thẻ đầu tiên.',
+      'Trả lời dở cũng được. Có ai chấm điểm đâu.',
+      'Cứ mở màn bằng một câu trả lời thật ngớ ngẩn cho vui.',
+      'Đang căng thẳng thì vẽ, khỏi viết.'
     ] },
-    { art: 'megaphone happy', title: 'Âm nhạc để suy nghĩ', music: true, lines: [
-      'Chọn nhạc không lời, để nó không tranh chỗ với lời của bạn.',
-      'Mở nhỏ đến mức bạn quên là đang có nhạc.',
-      'Bài chậm hợp với lắng nghe và lựa chọn. Bài vui hơn hợp với tìm ý và bắt tay làm.',
-      'Nếu im lặng hợp với bạn hơn, cứ để im lặng.'
+    { art: 'megaphone happy', title: 'Nghe nhạc gì?', music: true, lines: [
+      'Nhạc không lời, để khỏi bị lời bài hát chen vào đầu.',
+      'Mở nho nhỏ, tới mức quên là đang mở nhạc.',
+      'Nhạc chậm hợp lúc lắng nghe, lựa chọn. Nhạc vui hợp lúc nghĩ ý, bắt tay làm.',
+      'Bạn thích yên tĩnh hơn thì khỏi mở.'
     ] },
-    { art: 'calendar clock', title: 'Thử một buổi 25 phút', lines: [
-      '3 phút: dọn chỗ, hít thở và mở một bài nhạc.',
-      '15 phút: trả lời 4 đến 6 thẻ mà không tự sửa mình.',
-      '5 phút: đọc lại và đánh dấu câu trả lời khiến bạn bất ngờ.',
-      '2 phút: viết một điều cần làm hoặc cần hỏi vào ngày mai.'
+    { art: 'calendar clock', title: 'Thử làm 25 phút xem', lines: [
+      '3 phút: dọn chỗ, hít thở, mở nhạc.',
+      '15 phút: trả lời 4 đến 6 thẻ, viết một mạch, đừng sửa.',
+      '5 phút: đọc lại, đánh dấu câu nào làm bạn bất ngờ.',
+      '2 phút: ghi một việc để mai làm hoặc mai hỏi.'
     ] }
   ]
 };
