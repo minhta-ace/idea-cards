@@ -87,7 +87,7 @@ const VI = {
     'Clear': 'Xóa hết',
     'Clear this drawing?': 'Xóa hình vẽ này?',
     'Your drawing': 'Hình vẽ của bạn',
-    'Round {round}: {name}': 'Vòng {round}: {name}',
+    'Round {round} · {name}': 'Vòng {round} · {name}',
     '(This card has a drawing. Print the summary to keep it.)': '(Thẻ này có hình vẽ. Muốn giữ hình thì in phần Tóm tắt ra.)',
     'Download text': 'Tải văn bản',
     'Nothing here yet. Answer a card and it will appear.': 'Chưa có gì hết. Trả lời một thẻ là sẽ hiện ở đây.',
