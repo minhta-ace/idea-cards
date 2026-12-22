@@ -1,7 +1,6 @@
 const STORE = 'idea-cards-v1';
 const FIRST_DEAL = 12; // cards dealt per step; the user can add more, up to the full bank of 20
 const app = document.getElementById('app');
-const menu = document.getElementById('menu');
 
 // ---------- language ----------
 const LANG_STORE = 'idea-cards-lang';
@@ -20,17 +19,6 @@ function question(step, q) {
   return { ...step.questions[q], text, about, example };
 }
 const title = idea => idea.untitled ? t('My new project') : idea.name;
-
-function languageButton() {
-  const next = lang === 'vi' ? 'en' : 'vi';
-  return h('button', {
-    type: 'button', className: 'plain', lang: next, onclick: () => {
-      lang = next;
-      localStorage.setItem(LANG_STORE, lang);
-      render();
-    }
-  }, h('span', { 'aria-label': next === 'vi' ? 'Tiếng Việt' : 'English' }, next.toUpperCase()));
-}
 
 // ---------- data ----------
 function load() {
@@ -125,7 +113,11 @@ function scene(names) {
     svg('path', { d: ground, 'stroke-width': 1.6 }));
 }
 const button = (text, onclick, className = '') => h('button', { type: 'button', className, onclick }, text);
-const go = path => { location.hash = path; };
+// The old screen ignores taps until the new one is drawn, so a double tap cannot act twice.
+const go = path => {
+  app.inert = location.hash !== `#${path}`;
+  location.hash = path;
+};
 const bar = (done, total) => {
   const fill = h('i');
   fill.style.width = `${(done / total) * 100}%`;
@@ -138,27 +130,112 @@ function download(name, type, content) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// ---------- screens ----------
+// ---------- shared pieces ----------
+const ICONS = {
+  play: 'M20 12l31 20-31 21z', pause: 'M22 13v38M42 13v38', next: 'M13 14l25 18-25 18zM49 14v37',
+  back: 'M40 11L18 32l22 21', forward: 'M24 11l22 21-22 21', more: 'M13 32h.1M32 32h.1M51 32h.1',
+  note: 'M24 48V15l27-6v33M24 48c0 10-15 10-15 1s15-9 15-1M51 42c0 10-15 10-15 1s15-9 15-1', check: 'M11 34l14 14 28-33'
+};
+const icon = name => svg('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true' }, svg('path', { d: ICONS[name] || DOODLES[name] }));
+const iconButton = (name, label, onclick, disabled = false) =>
+  h('button', { type: 'button', className: 'icon', 'aria-label': label, title: label, disabled, onclick }, icon(name));
+const link = (text, href) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+const soft = text => h('p', { className: 'soft' }, text);
+
+const playButton = index => {
+  const on = music.playing && music.index === index;
+  return iconButton(on ? 'pause' : 'play', `${t(on ? 'Pause' : 'Play')}: ${SONGS[index].title}`, () => music.toggle(index));
+};
+const musicSlot = () => h('span', { className: 'slot' }, music.index >= 0 && playButton(music.index));
+
+// Every screen is: a top bar, one body that fits the space, and actions within reach of the thumb.
+function page({ heading, back, action, body, actions, tabs = true }) {
+  return [
+    h('header', { className: 'top noprint' },
+      back ? iconButton('back', t('Go back'), back) : null,
+      h('h1', {}, heading), musicSlot(), action),
+    h('div', { className: 'body' }, body),
+    actions && h('div', { className: 'actions noprint' }, actions),
+    tabs && tabBar()
+  ].filter(Boolean);
+}
+
+function tabBar() {
+  const here = location.hash.split('/')[1] || '';
+  const tab = (path, name, text) => {
+    const el = h('button', { type: 'button', onclick: () => go(`/${path}`) }, icon(name), text);
+    if (path === here || (path === '' && !['guide', 'music', 'credits'].includes(here))) el.setAttribute('aria-current', 'page');
+    return el;
+  };
+  const next = lang === 'vi' ? 'en' : 'vi';
+  return h('nav', { className: 'tabs noprint' },
+    tab('', 'bulb', t('Ideas')), tab('guide', 'question', t('Guide')), tab('music', 'note', t('Music')),
+    h('button', {
+      type: 'button', lang: next, onclick: () => {
+        lang = next;
+        localStorage.setItem(LANG_STORE, lang);
+        render();
+      }
+    }, h('b', {}, next.toUpperCase()), next === 'vi' ? 'Tiếng Việt' : 'English'));
+}
+
+// Swipe sideways, or use the arrows.
+function carousel(items) {
+  const track = h('div', { className: 'track', tabIndex: 0 }, items.map(item => h('div', { className: 'slide' }, item)));
+  if (items.length < 2) return track;
+  const count = h('span', { role: 'status' });
+  const slide = by => track.scrollBy({ left: by * track.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const left = iconButton('back', t('Previous'), () => slide(-1)), right = iconButton('forward', t('Next'), () => slide(1));
+  const mark = () => {
+    const at = track.clientWidth ? Math.round(track.scrollLeft / track.clientWidth) : 0;
+    count.textContent = `${at + 1} / ${items.length}`;
+    left.disabled = at === 0;
+    right.disabled = at === items.length - 1;
+  };
+  track.addEventListener('scroll', mark, { passive: true });
+  mark();
+  return [track, h('div', { className: 'pager noprint' }, left, count, right)];
+}
+
+// ---------- ideas ----------
+const roundOf = idea => idea.rounds.at(-1);
+const doneIn = cards => cards.filter(answered).length;
+const nextStep = idea => STEPS.findIndex(step => roundOf(idea)[step.key].some(card => !answered(card)));
+
 function home() {
+  const slides = ideas.map(idea => {
+    const cards = Object.values(roundOf(idea)).flat();
+    return h('button', { type: 'button', className: 'card fit idea', onclick: () => go(`/idea/${idea.id}`) },
+      scene(`${STEP_ART[STEPS[Math.max(0, nextStep(idea))].key]} pencil`),
+      h('h2', {}, title(idea)),
+      idea.who && h('p', { className: 'clamp' }, t('For: {value}', { value: idea.who })),
+      idea.problem && h('p', { className: 'clamp' }, t('Problem: {value}', { value: idea.problem })),
+      soft(t('Round {round} · {done} of {total} cards', { round: idea.rounds.length, done: doneIn(cards), total: cards.length })),
+      bar(doneIn(cards), cards.length),
+      h('strong', {}, t('Open →')));
+  });
+  return page({
+    heading: t('Idea Cards'),
+    action: iconButton('more', t('Backup'), () => go('/backup')),
+    body: slides.length ? carousel(slides) : h('div', { className: 'card fit middle' },
+      scene('thought bulb rocket'),
+      h('h2', {}, t('Turn a rough thought into a business idea, one card at a time.')),
+      soft(t('First time here? Open the guide below.'))),
+    actions: [button(t('Start from zero'), () => go(`/idea/${createIdea('My new project', '', '', true).id}`)),
+      button(t('I have an idea'), () => go('/new'), 'dark')]
+  });
+}
+
+function backup() {
   const restore = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: restoreBackup });
-  return h('div', { className: 'stack' },
-    h('h1', { className: 'lead' }, t('Turn a rough thought into a business idea, one card at a time.')),
-    button(t('+ I have an idea'), () => go('/new'), 'dark'),
-    button(t('No idea yet? Start from zero'), () => go(`/idea/${createIdea('My new project', '', '', true).id}`)),
-    ideas.map(idea => {
-      const cards = Object.values(idea.rounds.at(-1)).flat();
-      const done = cards.filter(answered).length;
-      return h('button', { type: 'button', className: 'card', onclick: () => go(`/idea/${idea.id}`) },
-        h('div', {},
-          h('h3', {}, title(idea)),
-          h('p', { className: 'soft' }, t('Round {round} · {done} of {total} cards', { round: idea.rounds.length, done, total: cards.length })),
-          bar(done, cards.length)));
-    }),
-    h('div', { className: 'row' },
-      ideas.length > 0 && button(t('Download backup'), () => download('idea-cards-backup.json', 'application/json', JSON.stringify(ideas)), 'plain'),
-      button(t('Restore backup'), () => restore.click(), 'plain'),
-      restore),
-    h('p', { className: 'soft' }, t('Your ideas are saved only in this browser.')));
+  return page({
+    heading: t('Backup'), back: () => go('/'),
+    body: h('div', { className: 'card fit middle' }, scene('shield box'),
+      h('p', {}, t('Your ideas are saved only in this browser.')),
+      soft(t('Download a backup to keep them safe or to move them to another device.')),
+      h('button', { type: 'button', disabled: !ideas.length, onclick: () => download('idea-cards-backup.json', 'application/json', JSON.stringify(ideas)) }, t('Download backup')),
+      button(t('Restore backup'), () => restore.click()), restore)
+  });
 }
 
 function validBackup(data) {
@@ -177,54 +254,78 @@ async function restoreBackup(event) {
   if (!file) return;
   let data = null;
   try { data = JSON.parse(await file.text()); } catch { /* reported below */ }
-  if (!validBackup(data)) return alert('That file is not an Idea Cards backup.');
+  if (!validBackup(data)) return alert(t('That file is not an Idea Cards backup.'));
   const ids = new Set(data.map(i => i.id));
   const clash = ideas.filter(i => ids.has(i.id)).length;
   if (clash && !confirm(t('Replace {n} idea(s) here with the backup version?', { n: clash }))) return;
   ideas = [...data, ...ideas.filter(i => !ids.has(i.id))];
   save();
-  render();
+  go('/');
 }
 
-const field = (label, name, placeholder, required, value = '') =>
-  h('label', {}, label, h('input', { name, placeholder, required, value, maxLength: 80, autocomplete: 'off' }));
+// One question per screen, so the keyboard never hides the field.
+let draft = null;
+function wizard({ heading, leave, steps, done, finish }) {
+  draft ||= { at: 0, values: Object.fromEntries(steps.map(s => [s.name, s.value || ''])) };
+  const step = steps[draft.at];
+  const last = draft.at === steps.length - 1;
+  const turn = by => {
+    draft.at += by;
+    render();
+    app.querySelector('input')?.focus();
+  };
+  return page({
+    heading: `${heading} ${draft.at + 1}/${steps.length}`, tabs: false,
+    back: () => draft.at ? turn(-1) : leave(),
+    body: h('form', {
+      onsubmit: event => {
+        event.preventDefault();
+        if (step.required && !draft.values[step.name].trim()) return app.querySelector('input').focus();
+        if (last) done(Object.fromEntries(Object.entries(draft.values).map(([k, v]) => [k, v.trim()])));
+        else turn(1);
+      }
+    },
+      step.content || [scene(step.art), h('label', {}, h('span', { className: 'ask' }, step.label), h('input', {
+        placeholder: step.placeholder, maxLength: 80, autocomplete: 'off', value: draft.values[step.name],
+        enterKeyHint: last ? 'done' : 'next', oninput: event => { draft.values[step.name] = event.target.value; }
+      })), step.hint && soft(step.hint)],
+      h('button', { type: 'submit', className: 'dark last' }, last ? finish : t('Next →')))
+  });
+}
 
 function newIdea() {
-  return h('form', {
-    className: 'stack',
-    onsubmit: event => {
-      event.preventDefault();
-      const data = new FormData(event.target);
-      const get = k => data.get(k).trim();
-      if (!get('name')) return;
-      const idea = createIdea(get('name'), get('who'), get('problem'));
-      location.replace(`#/idea/${idea.id}`);
+  const hint = t('Not sure? Leave it empty. Step 1 will help you find out.');
+  return wizard({
+    heading: t('New idea'), leave: () => go('/'), finish: t('Deal my cards'),
+    steps: [
+      { name: 'name', art: 'bulb pencil', label: t('Give it a name'), placeholder: t('Lunch box club'), hint: t('A few rough words are enough.'), required: true },
+      { name: 'who', art: 'people heart', label: t('Who is it for?'), placeholder: t('busy office workers'), hint },
+      { name: 'problem', art: 'sad question', label: t('What is the problem?'), placeholder: t('no time for a healthy lunch'), hint }
+    ],
+    done: v => {
+      app.inert = true;
+      location.replace(`#/idea/${createIdea(v.name, v.who, v.problem).id}`);
     }
-  },
-    h('div', {}, button(t('← Home'), () => go('/'), 'plain')),
-    h('h1', {}, t('New idea')),
-    h('p', { className: 'soft' }, t('A few rough words are enough. Not sure who it is for or what the problem is? Leave it blank and step 1 will help you find out.')),
-    field(t('Give it a name'), 'name', t('Lunch box club'), true),
-    field(t('Who is it for? (optional)'), 'who', t('busy office workers'), false),
-    field(t('What is the problem? (optional)'), 'problem', t('no time for a healthy lunch'), false),
-    h('button', { type: 'submit', className: 'dark' }, t('Deal my cards')));
+  });
 }
 
 // Choose (or change) the target user and the problem.
 function focus(idea) {
   const step = STEPS[0];
-  const cards = idea.rounds.at(-1).empathize;
+  const cards = roundOf(idea).empathize;
   const notes = cards.filter(c => step.questions[c.q].lookAround && answered(c)).reverse();
-  return h('form', {
-    className: 'stack',
-    onsubmit: event => {
-      event.preventDefault();
-      const data = new FormData(event.target);
-      const get = k => data.get(k).trim();
-      if (!get('who') || !get('problem')) return;
-      idea.who = get('who');
-      idea.problem = get('problem');
-      if (get('name') && get('name') !== title(idea)) { idea.name = get('name'); idea.untitled = false; }
+  return wizard({
+    heading: t('Your focus'), leave: () => go(`/idea/${idea.id}`), finish: t('Save my focus'),
+    steps: [
+      ...(notes.length ? [{ name: 'notes', content: [h('p', {}, t('Read what you noticed. Then choose one group of people and one problem.')), carousel(notes.map(card => answerCard(idea, step, card)))].flat() }] : []),
+      { name: 'who', art: 'people target', label: t('Who do you want to help?'), placeholder: t('busy office workers'), value: idea.who, required: true, hint: t('It is only a first guess. You can change it at any time.') },
+      { name: 'problem', art: 'sad target', label: t('Which problem do they have?'), placeholder: t('no time for a healthy lunch'), value: idea.problem, required: true },
+      { name: 'name', art: 'flag pencil', label: t('Project name'), placeholder: t('Lunch box club'), value: title(idea) }
+    ],
+    done: v => {
+      idea.who = v.who;
+      idea.problem = v.problem;
+      if (v.name && v.name !== title(idea)) { idea.name = v.name; idea.untitled = false; }
       const understood = cards.some(c => !step.questions[c.q].lookAround);
       const first = cards.length;
       if (!understood) cards.push(...deal(step, false, 8));
@@ -232,130 +333,160 @@ function focus(idea) {
       if (understood) go(`/idea/${idea.id}`);
       else openStep(idea, 0, first);
     }
-  },
-    h('div', {}, button(t('← All steps'), () => go(`/idea/${idea.id}`), 'plain')),
-    scene('people target'),
-    h('h1', {}, t('Choose your focus')),
-    h('p', {}, t('Pick one group of people and one problem. It is only a first guess, and you can change it at any time.')),
-    field(t('Who do you want to help?'), 'who', t('busy office workers'), true, idea.who),
-    field(t('Which problem do they have?'), 'problem', t('no time for a healthy lunch'), true, idea.problem),
-    field(t('Project name'), 'name', t('Lunch box club'), false, title(idea)),
-    h('button', { type: 'submit', className: 'dark' }, t('Save my focus')),
-    notes.length > 0 && h('h2', {}, t('What you noticed')),
-    notes.map(card => answerCard(idea, step, card)));
+  });
 }
 
 function board(idea) {
-  const round = idea.rounds.at(-1);
-  const testStarted = round.test.some(answered);
-  return h('div', { className: 'stack' },
-    h('div', {}, button(t('← Home'), () => go('/'), 'plain')),
-    h('h1', {}, title(idea)),
-    h('p', { className: 'soft' }, t('Round {round}. Start anywhere and come back any time.', { round: idea.rounds.length })),
-    h('div', { className: 'card stack' },
-      h('h3', {}, t('Your focus')),
-      h('p', {}, t('Who: {value}', { value: idea.who || t('not chosen yet') })),
-      h('p', {}, t('Problem: {value}', { value: idea.problem || t('not chosen yet') })),
-      needsFocus(idea) && h('p', { className: 'soft' }, t('Not sure? Open step 1. It helps you look around and choose.')),
-      h('div', {}, button(needsFocus(idea) ? t('I know it now') : t('Change'), () => go(`/idea/${idea.id}/focus`)))),
-    STEPS.map((step, i) => {
-      const cards = round[step.key];
-      const done = cards.filter(answered).length;
-      return h('button', { type: 'button', className: 'card', onclick: () => openStep(idea, i) },
-        doodle(STEP_ART[step.key]),
-        h('div', {},
-          h('h3', {}, `${i + 1}. ${stepName(step)}`),
-          h('p', { className: 'soft' }, i === 0 && needsFocus(idea) ? t('Look around, find a problem and choose who to help.') : stepGoal(step)),
-          bar(done, cards.length),
-          h('p', { className: 'soft' }, t('{done} of {total} cards', { done, total: cards.length }))));
-    }),
-    button(t('See my summary'), () => go(`/idea/${idea.id}/summary`), 'dark'),
-    h('div', {},
-      h('button', {
-        type: 'button', disabled: !testStarted, onclick: () => {
-          if (!confirm(t('Start a new round? Your answers so far stay in the summary.'))) return;
-          idea.rounds.push(newRound(idea, round));
-          save();
-          render();
-        }
-      }, t('Start round {round}', { round: idea.rounds.length + 1 })),
-      !testStarted && h('p', { className: 'soft' }, t('Answer a Test card to open the next round.'))),
-    h('div', {}, button(t('Delete idea'), () => {
-      if (!confirm(t('Delete “{name}” and all its answers? This cannot be undone.', { name: title(idea) }))) return;
-      ideas = ideas.filter(i => i !== idea);
-      save();
-      go('/');
-    }, 'plain')));
+  const upNext = nextStep(idea);
+  return page({
+    heading: title(idea), back: () => go('/'),
+    action: iconButton('more', t('More'), () => go(`/idea/${idea.id}/more`)),
+    body: [
+      h('button', { type: 'button', className: 'focus', onclick: () => go(`/idea/${idea.id}/focus`) },
+        h('span', { className: 'line' }, t('Who: {value}', { value: idea.who || t('not chosen yet') })),
+        h('span', { className: 'line' }, t('Problem: {value}', { value: idea.problem || t('not chosen yet') }))),
+      h('div', { className: 'steps' }, STEPS.map((step, i) => {
+        const cards = roundOf(idea)[step.key];
+        return h('button', { type: 'button', className: i === upNext ? 'step now' : 'step', onclick: () => openStep(idea, i) },
+          doodle(STEP_ART[step.key]),
+          h('div', {}, h('h2', {}, `${i + 1}. ${stepName(step)}`), bar(doneIn(cards), cards.length)),
+          h('span', {}, `${doneIn(cards)}/${cards.length}`));
+      }))
+    ],
+    actions: [button(t('Summary'), () => go(`/idea/${idea.id}/summary`)),
+      upNext >= 0 && button(t('Continue →'), () => openStep(idea, upNext), 'dark')]
+  });
 }
 
+function more(idea) {
+  const round = roundOf(idea);
+  const testStarted = round.test.some(answered);
+  return page({
+    heading: title(idea), back: () => go(`/idea/${idea.id}`),
+    body: h('div', { className: 'card fit middle' }, scene('loop flag'),
+      h('h2', {}, t('Round {round}', { round: idea.rounds.length })),
+      soft(testStarted ? t('A new round gives you fresh questions. Your answers so far stay in the summary.') : t('Answer a Test card to open the next round.')),
+      h('button', {
+        type: 'button', disabled: !testStarted, onclick: () => {
+          idea.rounds.push(newRound(idea, round));
+          save();
+          go(`/idea/${idea.id}`);
+        }
+      }, t('Start round {round}', { round: idea.rounds.length + 1 })),
+      button(t('Change who or problem'), () => go(`/idea/${idea.id}/focus`)),
+      button(t('Delete idea'), () => {
+        if (!confirm(t('Delete “{name}” and all its answers? This cannot be undone.', { name: title(idea) }))) return;
+        ideas = ideas.filter(i => i !== idea);
+        save();
+        go('/');
+      }, 'plain'))
+  });
+}
+
+// ---------- cards ----------
+// A card has two sides: the question in front, the answer on the back.
 let position = 0;
-let drawing = false;
+let answering = false, drawing = false, showExample = false, dealt = true;
 
 function openStep(idea, stepIndex, at) {
-  const cards = idea.rounds.at(-1)[STEPS[stepIndex].key];
+  const cards = roundOf(idea)[STEPS[stepIndex].key];
   position = at ?? Math.max(0, cards.findIndex(c => !answered(c)));
-  drawing = false;
+  answering = drawing = showExample = false;
+  dealt = true;
   go(`/idea/${idea.id}/step/${stepIndex + 1}`);
 }
 
 function deck(idea, stepIndex) {
   const step = STEPS[stepIndex];
-  const cards = idea.rounds.at(-1)[step.key];
-  position = Math.min(position, cards.length - 1);
+  const cards = roundOf(idea)[step.key];
+  position = Math.max(0, Math.min(position, cards.length)); // one past the last card is the closing card
   const card = cards[position];
-  const { about, example, art, lookAround = false, always } = question(step, card.q);
   const choosing = stepIndex === 0 && needsFocus(idea);
-  const twoParts = cards.some(c => step.questions[c.q].lookAround);
-  const goal = !twoParts ? stepGoal(step) : lookAround ? t('Part 1: look around and choose a problem.') : t('Part 2: understand the people you chose.');
-  const last = position === cards.length - 1;
-  const spare = unused(step, cards, choosing); // for adding cards
-  const swaps = always ? [] : unused(step, cards, lookAround);
-  const move = by => { position += by; drawing = false; render(); };
-
-  const swap = h('button', {
-    type: 'button', className: 'plain', disabled: answered(card) || !swaps.length, onclick: () => {
-      cards[position] = newCard(shuffle(swaps)[0]);
-      save();
-      render();
-    }
-  }, t('Swap question'));
-  const changed = () => { swap.disabled = answered(card) || !swaps.length; save(); };
-
-  const answer = drawing ? pad(card, changed) : h('textarea', {
-    value: card.text, 'aria-label': t('Your answer'), placeholder: t('Write anything. Messy is fine.'),
-    oninput: event => { card.text = event.target.value; changed(); }
+  const move = by => {
+    position += by;
+    answering = drawing = showExample = false;
+    dealt = true;
+    render();
+  };
+  const turn = back => { answering = back; render(); if (back && !drawing) app.querySelector('textarea').focus(); };
+  const deckPage = (body, actions) => page({
+    heading: `${stepIndex + 1}. ${stepName(step)}`, back: () => answering ? turn(false) : go(`/idea/${idea.id}`), tabs: false,
+    action: h('span', { className: 'count' }, card ? `${position + 1}/${cards.length}` : ''),
+    body: [h('div', { className: 'ticks', 'aria-hidden': 'true' }, cards.map((c, i) => h('i', { className: `${answered(c) ? 'full' : ''} ${i === position ? 'now' : ''}` }))), body],
+    actions
   });
-  const mode = (text, value) => h('button', {
-    type: 'button', className: drawing === value ? 'on' : '', 'aria-pressed': String(drawing === value),
-    onclick: () => { drawing = value; render(); }
-  }, text);
+  const animate = dealt ? ' dealt' : '';
+  dealt = false;
 
-  return h('div', { className: 'stack' },
-    h('div', { className: 'row between' },
-      button(t('← All steps'), () => go(`/idea/${idea.id}`), 'plain'),
-      h('span', {}, t('Card {n} of {total}', { n: position + 1, total: cards.length }))),
-    h('div', {}, h('h3', {}, `${stepIndex + 1}. ${stepName(step)}`), h('p', { className: 'soft' }, goal)),
-    h('div', { className: 'pile' },
-      h('div', { className: 'card stack' },
-        scene(art),
-        h('h2', {}, questionText(idea, step, card)),
-        h('p', { className: 'about' }, fillIn(idea, about)),
-        h('details', {}, h('summary', {}, t('See an example')), h('p', {}, example)),
-        h('div', { className: 'row' }, mode(t('Write'), false), mode(t('Draw'), true)),
-        answer,
-        h('div', {}, swap))),
-    h('div', { className: 'row between' },
-      h('button', { type: 'button', disabled: position === 0, onclick: () => move(-1) }, t('← Back')),
-      !last ? button(t('Next →'), () => move(1), 'dark')
-        : choosing ? button(t('Choose my focus →'), () => go(`/idea/${idea.id}/focus`), 'dark')
-        : stepIndex < STEPS.length - 1
-          ? button(t('Go to {name} →', { name: stepName(STEPS[stepIndex + 1]) }), () => openStep(idea, stepIndex + 1), 'dark')
-          : button(t('See my summary →'), () => go(`/idea/${idea.id}/summary`), 'dark')),
-    last && spare.length > 0 && button(t('+ Add {n} more questions', { n: Math.min(4, spare.length) }), () => {
-      cards.push(...shuffle(spare).slice(0, 4).map(newCard));
-      save();
-      move(1);
-    }));
+  if (!card) {
+    const spare = unused(step, cards, choosing);
+    const [text, onward] = choosing ? [t('Choose my focus →'), () => go(`/idea/${idea.id}/focus`)]
+      : stepIndex < STEPS.length - 1 ? [t('Go to {name} →', { name: stepName(STEPS[stepIndex + 1]) }), () => openStep(idea, stepIndex + 1)]
+        : [t('See my summary →'), () => go(`/idea/${idea.id}/summary`)];
+    return deckPage(h('div', { className: 'pile' }, h('div', { className: `card fit middle${animate}` },
+      scene(`${STEP_ART[step.key]} flag`),
+      h('h2', {}, t('That was the last card.')),
+      soft(t('{done} of {total} cards answered.', { done: doneIn(cards), total: cards.length })),
+      spare.length > 0 && button(t('+ Add {n} more questions', { n: Math.min(4, spare.length) }), () => {
+        cards.push(...shuffle(spare).slice(0, 4).map(newCard));
+        save();
+        move(0);
+      }))), [iconButton('back', t('Previous card'), () => move(-1)), button(text, onward, 'dark')]);
+  }
+
+  const { about, example, art, lookAround = false, always } = question(step, card.q);
+  const ask = questionText(idea, step, card);
+
+  if (answering) {
+    const mode = (text, value) => h('button', {
+      type: 'button', className: drawing === value ? 'dark' : '', 'aria-pressed': String(drawing === value),
+      onclick: () => { drawing = value; turn(true); }
+    }, text);
+    return deckPage(h('div', { className: 'card answerside' },
+      h('p', { className: 'ask small' }, ask),
+      h('div', { className: 'modes' }, mode(t('Write'), false), mode(t('Draw'), true)),
+      drawing ? pad(card, save) : h('textarea', {
+        value: card.text, 'aria-label': t('Your answer'), placeholder: t('Write anything. Messy is fine.'),
+        oninput: event => { card.text = event.target.value; save(); }
+      })), [button(t('Done'), () => turn(false)), button(t('Next card →'), () => move(1), 'dark')]);
+  }
+
+  const swaps = always ? [] : unused(step, cards, lookAround);
+  const twoParts = cards.some(c => step.questions[c.q].lookAround);
+  const front = h('div', { className: `card fit${animate}` },
+    scene(art),
+    twoParts && soft(lookAround ? t('Part 1: look around and choose a problem.') : t('Part 2: understand the people you chose.')),
+    h('h2', {}, ask),
+    showExample ? h('p', { className: 'example' }, h('b', {}, t('Example: ')), example) : h('p', {}, fillIn(idea, about)),
+    h('div', { className: 'foot' },
+      button(showExample ? t('Hide example') : t('See an example'), () => { showExample = !showExample; render(); }, 'plain'),
+      answered(card) ? h('span', { className: 'stamp' }, icon('check'), t('Answered'))
+        : swaps.length > 0 && button(t('Swap question'), () => {
+          cards[position] = newCard(shuffle(swaps)[0]);
+          save();
+          move(0);
+        }, 'plain')));
+  onSwipe(front, by => { if (position + by >= 0) move(by); });
+  return deckPage(h('div', { className: 'pile' }, front), [
+    iconButton('back', t('Previous card'), () => move(-1), position === 0),
+    button(answered(card) ? t('Edit my answer') : t('Answer'), () => { drawing = !card.text && card.strokes.length > 0; turn(true); }, 'dark'),
+    iconButton('forward', t('Next card'), () => move(1))
+  ]);
+}
+
+function onSwipe(el, act) {
+  let from = null;
+  el.addEventListener('touchstart', e => {
+    const p = e.touches[0];
+    // The left edge belongs to the iPhone's own "back" swipe.
+    from = e.touches.length === 1 && p.clientX > 28 ? [p.clientX, p.clientY] : null;
+  }, { passive: true });
+  el.addEventListener('touchend', e => {
+    if (!from) return;
+    const dx = e.changedTouches[0].clientX - from[0], dy = e.changedTouches[0].clientY - from[1];
+    from = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) act(dx < 0 ? 1 : -1);
+  });
 }
 
 // ---------- drawing ----------
@@ -394,8 +525,8 @@ function pad(card, changed) {
   sheet.addEventListener('pointercancel', finish);
 
   const redraw = () => { sheet.replaceChildren(...card.strokes.map(line)); changed(); };
-  return h('div', { className: 'stack' }, sheet,
-    h('div', { className: 'row' },
+  return h('div', { className: 'drawing' }, sheet,
+    h('div', { className: 'modes' },
       button(t('Undo'), () => { card.strokes.pop(); redraw(); }),
       button(t('Clear'), () => {
         if (card.strokes.length && confirm(t('Clear this drawing?'))) { card.strokes = []; redraw(); }
@@ -403,119 +534,131 @@ function pad(card, changed) {
 }
 
 // ---------- summary ----------
-const answerCard = (idea, step, card) => h('div', { className: 'card stack' },
-  h('h3', {}, questionText(idea, step, card)),
+const answerCard = (idea, step, card, label) => h('div', { className: 'card fit' },
+  label && soft(label),
+  h('h2', {}, questionText(idea, step, card)),
   card.text.trim() && h('p', { className: 'answer' }, card.text.trim()),
   card.strokes.length > 0 && svg('svg', { viewBox: '0 0 400 300', class: 'sketch', role: 'img', 'aria-label': t('Your drawing') }, ...card.strokes.map(line)));
 
 function summary(idea) {
-  const text = [`# ${title(idea)}`, idea.who && t('For: {value}', { value: idea.who }), idea.problem && t('Problem: {value}', { value: idea.problem })].filter(Boolean);
-  const sections = [];
+  const facts = [idea.who && t('For: {value}', { value: idea.who }), idea.problem && t('Problem: {value}', { value: idea.problem })].filter(Boolean);
+  const text = [`# ${title(idea)}`, ...facts];
+  const slides = [];
   idea.rounds.forEach((round, r) => STEPS.forEach(step => {
     const cards = round[step.key].filter(answered);
     if (!cards.length) return;
-    const heading = t('Round {round}: {name}', { round: r + 1, name: stepName(step) });
-    text.push(`\n## ${heading}`);
-    sections.push(h('h2', {}, heading));
+    const label = t('Round {round}: {name}', { round: r + 1, name: stepName(step) });
+    text.push(`\n## ${label}`);
     cards.forEach(card => {
       text.push(`\n### ${questionText(idea, step, card)}`, card.text.trim());
       if (card.strokes.length) text.push(t('(This card has a drawing. Print the summary to keep it.)'));
-      sections.push(answerCard(idea, step, card));
+      slides.push(answerCard(idea, step, card, label));
     });
   }));
-  return h('div', { className: 'stack' },
-    h('div', { className: 'noprint' }, button(t('← All steps'), () => go(`/idea/${idea.id}`), 'plain')),
-    h('h1', {}, title(idea)),
-    idea.who && h('p', {}, t('For: {value}', { value: idea.who })),
-    idea.problem && h('p', {}, t('Problem: {value}', { value: idea.problem })),
-    sections.length ? h('div', { className: 'row noprint' },
-      button(t('Print or save PDF'), () => window.print(), 'dark'),
-      button(t('Download text'), () => download('idea-summary.md', 'text/markdown', text.join('\n'))))
-      : h('p', { className: 'soft' }, t('Nothing here yet. Answer a card and it will appear.')),
-    sections);
+  return page({
+    heading: t('Summary'), back: () => go(`/idea/${idea.id}`),
+    body: [h('div', { className: 'printonly' }, h('h1', {}, title(idea)), facts.map(fact => h('p', {}, fact))),
+      slides.length ? carousel(slides) : h('div', { className: 'card fit middle' }, scene('list pencil'),
+        h('p', {}, t('Nothing here yet. Answer a card and it will appear.')))].flat(),
+    actions: slides.length > 0 && [button(t('Download text'), () => download('idea-summary.md', 'text/markdown', text.join('\n'))),
+      button(t('Print or PDF'), () => window.print(), 'dark')]
+  });
 }
 
-// ---------- menu, guide and music ----------
-const ICONS = { play: 'M20 12l31 20-31 21z', pause: 'M22 13v38M42 13v38', next: 'M13 14l25 18-25 18zM49 14v37' };
-const iconButton = (icon, label, onclick) => h('button', { type: 'button', className: 'icon', 'aria-label': label, title: label, onclick },
-  svg('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true' }, svg('path', { d: ICONS[icon] })));
-const playButton = index => {
-  const on = music.playing && music.index === index;
-  return iconButton(on ? 'pause' : 'play', `${t(on ? 'Pause' : 'Play')}: ${SONGS[index].title}`, () => music.toggle(index));
-};
-
-function renderMenu() {
-  const focused = [...menu.querySelectorAll('button')].indexOf(document.activeElement);
-  const page = location.hash.split('/')[1];
-  const tab = (text, path) => {
-    const el = button(text, () => go(`/${path}`), 'plain');
-    if (page === path) el.setAttribute('aria-current', 'page');
-    return el;
-  };
-  menu.replaceChildren(h('div', { className: 'menu' },
-    h('nav', { className: 'row between' },
-      button(t('Idea Cards'), () => go('/'), 'plain brand'),
-      h('div', { className: 'row' }, tab(t('How to use'), 'guide'), tab(t('Music'), 'music'), languageButton())),
-    ...(music.index < 0 ? [] : [h('div', { className: 'row player' },
-      playButton(music.index), h('span', { role: 'status' }, music.failed ? t('This song could not be loaded.') : SONGS[music.index].title), iconButton('next', t('Next song'), () => music.next()))])));
-  if (focused >= 0) menu.querySelectorAll('button')[focused]?.focus();
-}
-// Redraw only the menu while someone is answering a card, so their typing is never interrupted.
-music.onchange = () => location.hash.startsWith('#/music') ? render() : renderMenu();
-
-const goBack = () => h('div', {}, button(t('← Go back'), () => history.length > 1 ? history.back() : go('/'), 'plain'));
-
+// ---------- guide and music ----------
 function guide() {
-  return h('div', { className: 'stack' }, goBack(),
-    h('h1', {}, t('How to use')),
-    GUIDE[lang].map(part => h('section', { className: 'card stack' },
-      scene(part.art),
-      h('h2', {}, part.title),
+  return page({
+    heading: t('How to use'),
+    body: carousel(GUIDE[lang].map(part => h('section', { className: 'card fit' },
+      scene(part.art), h('h2', {}, part.title),
       h('ul', {}, part.lines.map(text => h('li', {}, text))),
-      part.music && h('div', {}, button(t('Open the playlist'), () => go('/music'))))),
-    button(t('Start thinking'), () => go('/'), 'dark'));
+      part.music && button(t('Open the playlist'), () => go('/music')))))
+  });
 }
 
-const link = (text, href) => h('a', { href, target: '_blank', rel: 'noopener' }, text);
+// iPhones only allow volume changes with the side buttons, so the slider would do nothing there.
+const canSetVolume = (() => { const a = new Audio(); a.volume = 0.5; return a.volume === 0.5 && !/iPhone|iPad/.test(navigator.userAgent); })();
 
 function playlist() {
-  return h('div', { className: 'stack' }, goBack(),
-    h('h1', {}, t('Music to think with')),
-    h('p', { className: 'soft' }, t('Ten pieces without words, two for each step. They keep playing while you work.')),
-    h('label', {}, t('Volume'), h('input', {
-      type: 'range', min: 0, max: 1, step: 0.05, value: music.volume, oninput: event => music.setVolume(Number(event.target.value))
-    })),
-    h('ol', { className: 'songs' }, SONGS.map((song, i) => h('li', { className: music.index === i ? 'current' : '' },
-      playButton(i),
-      h('div', {}, h('h3', {}, `${i + 1}. ${song.title}`),
-        h('p', { className: 'soft' }, `${stepName(STEPS.find(s => s.key === song.step))} · ${song[lang]}`))))),
-    h('div', { className: 'card stack' },
-      h('h2', {}, t('Music credits')),
-      h('p', {}, t('All ten pieces: Kevin MacLeod'), ' (', link('incompetech.com', 'https://incompetech.com/'), ')'),
-      h('p', {}, t('“Gymnopedie No. 1” was composed by Erik Satie.')),
-      h('p', {}, t('Licensed under'), ' ', link('Creative Commons: By Attribution 4.0', 'https://creativecommons.org/licenses/by/4.0/'))));
+  const song = SONGS[music.index];
+  return page({
+    heading: t('Music'),
+    action: button(t('Credits'), () => go('/credits'), 'plain'),
+    body: [
+      h('div', { className: 'songs' }, STEPS.map(step => [h('h2', {}, stepName(step)), h('div', { className: 'pair' },
+        SONGS.map((s, i) => s.step === step.key && h('button', {
+          type: 'button', className: music.index === i ? 'dark' : '', onclick: () => music.toggle(i),
+          'aria-label': `${t(music.playing && music.index === i ? 'Pause' : 'Play')}: ${s.title}`
+        }, icon(music.playing && music.index === i ? 'pause' : 'play'), h('span', {}, s.title))))]).flat()),
+      h('div', { className: 'playing' },
+        h('div', {}, h('p', {}, music.failed ? t('This song could not be loaded.') : song ? song.title : t('Choose a song')),
+          soft(song ? song[lang] : t('It keeps playing while you work.'))),
+        song && iconButton('next', t('Next song'), () => music.next())),
+      canSetVolume && h('label', { className: 'volume' }, t('Volume'), h('input', {
+        type: 'range', min: 0, max: 1, step: 0.05, value: music.volume, oninput: event => music.setVolume(Number(event.target.value))
+      }))
+    ]
+  });
 }
+
+function credits() {
+  return page({
+    heading: t('Music credits'), back: () => go('/music'),
+    body: h('div', { className: 'card fit middle' }, scene('heart star'),
+      h('p', {}, SONGS.map(song => `“${song.title}”`).join(', ')),
+      h('p', {}, 'Kevin MacLeod (', link('incompetech.com', 'https://incompetech.com/'), ')'),
+      h('p', {}, t('Licensed under'), ' ', link('Creative Commons: By Attribution 4.0', 'https://creativecommons.org/licenses/by/4.0/')),
+      h('p', {}, t('“Gymnopedie No. 1” was composed by Erik Satie.')))
+  });
+}
+
+// Redraw only the small play button while someone is answering, so their typing is never interrupted.
+music.onchange = () => location.hash.startsWith('#/music') ? render() : app.querySelector('.slot')?.replaceWith(musicSlot());
+
+// ---------- fitting the screen ----------
+// Shrink the text of a card a little until everything fits. Only extreme cases still scroll inside the card.
+function fitCards() {
+  app.querySelectorAll('.fit').forEach(card => {
+    for (let size = 1; size >= 0.75; size -= 0.04) {
+      card.style.setProperty('--s', size);
+      if (card.scrollHeight <= card.clientHeight + 1) break;
+    }
+  });
+}
+// Safari's toolbars and the keyboard change the visible height, so follow it exactly.
+function fitScreen() {
+  const view = window.visualViewport;
+  if (!view || view.scale > 1.01) return;
+  const root = document.documentElement;
+  root.style.setProperty('--h', `${view.height}px`);
+  root.style.setProperty('--top', `${view.offsetTop}px`);
+  root.classList.toggle('typing', view.height < 480 && !!document.activeElement?.matches('input, textarea'));
+  fitCards();
+}
+window.visualViewport?.addEventListener('resize', fitScreen);
+window.visualViewport?.addEventListener('scroll', fitScreen);
 
 // ---------- router ----------
 function render() {
   document.documentElement.lang = lang;
   document.title = t('Idea Cards');
-  const [, page, id, view, number] = location.hash.replace(/^#/, '').split('/');
-  const idea = page === 'idea' && ideas.find(i => i.id === id);
+  const [, where, id, view, number] = location.hash.replace(/^#/, '').split('/');
+  const idea = where === 'idea' && ideas.find(i => i.id === id);
   const stepIndex = Number(number) - 1;
+  const pages = { new: newIdea, guide, music: playlist, credits, backup };
+  const views = { summary, focus, more };
   let screen;
-  if (page === 'new') screen = newIdea();
-  else if (page === 'guide') screen = guide();
-  else if (page === 'music') screen = playlist();
+  if (Object.hasOwn(pages, where)) screen = pages[where]();
   else if (idea && view === 'step' && STEPS[stepIndex]) screen = deck(idea, stepIndex);
-  else if (idea && view === 'focus') screen = focus(idea);
-  else if (idea && view === 'summary') screen = summary(idea);
-  else if (idea) screen = board(idea);
-  else screen = home();
-  app.replaceChildren(screen);
-  renderMenu();
+  else if (idea && Object.hasOwn(views, view)) screen = views[view](idea);
+  else screen = idea ? board(idea) : home();
+  app.replaceChildren(...screen);
+  app.inert = false;
+  fitScreen();
+  fitCards();
 }
-window.addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { draft = null; render(); });
 // Another tab changed the data: use its version so neither tab overwrites the other with old answers.
 window.addEventListener('storage', event => { if (event.key === STORE) { ideas = load(); render(); } });
 render();
+document.fonts?.ready.then(fitCards);
