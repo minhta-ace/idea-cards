@@ -48,7 +48,7 @@ const GUIDE = {
       'Để bạn nghĩ ra một ý tưởng kinh doanh, dù bây giờ trong đầu chưa có gì. App hỏi, bạn trả lời, từ từ mọi thứ rõ ra.',
       'Có năm bước: Thấu hiểu, Chọn vấn đề, Tìm ý tưởng, Làm mẫu, Thử nghiệm. Xong một vòng thì làm lại vòng nữa cho hay hơn.'
     ] },
-    { art: 'stairs flag', title: 'Dùng sao?', lines: [
+    { art: 'stairs flag', title: 'Dùng thế nào?', lines: [
       'Có ý tưởng rồi thì ghi vào. Chưa có thì bấm “Chưa có ý tưởng”, bước 1 sẽ giúp bạn tìm.',
       'Mỗi lần một thẻ. Nghĩ ra gì trước thì viết hoặc vẽ cái đó.',
       'Bí thì xem ví dụ, đổi câu khác hoặc bỏ qua, lát quay lại.',
@@ -62,7 +62,7 @@ const GUIDE = {
       'Mỗi người mỗi khác. Thử hai khung giờ xem lúc nào bạn nghĩ dễ hơn.'
     ] },
     { art: 'house pencil', title: 'Chuẩn bị chỗ ngồi', lines: [
-      'Dọn gọn một góc. Chỉ để điện thoại, ly nước, giấy với bút.',
+      'Dọn gọn một góc. Chỉ để điện thoại, cốc nước, giấy và bút.',
       'Có cửa sổ thì ngồi gần cửa sổ, không thì chọn chỗ đèn dịu.',
       'Tắt thông báo. Dặn mọi người cho bạn 25 phút.',
       'Bí ý tưởng thì đổi chỗ: ra quán cà phê, ghế đá, hoặc đi bộ một vòng.'
@@ -71,13 +71,13 @@ const GUIDE = {
       'Hít thở chậm năm cái rồi hãy mở thẻ đầu tiên.',
       'Trả lời dở cũng được. Có ai chấm điểm đâu.',
       'Cứ mở màn bằng một câu trả lời thật ngớ ngẩn cho vui.',
-      'Đang căng thẳng thì vẽ, khỏi viết.'
+      'Đang căng thẳng thì cứ vẽ, không cần viết.'
     ] },
     { art: 'megaphone happy', title: 'Nghe nhạc gì?', music: true, lines: [
-      'Nhạc không lời, để khỏi bị lời bài hát chen vào đầu.',
-      'Mở nho nhỏ, tới mức quên là đang mở nhạc.',
+      'Nhạc không lời, để lời bài hát không chen vào đầu.',
+      'Mở nho nhỏ, đến mức quên là đang mở nhạc.',
       'Nhạc chậm hợp lúc lắng nghe, lựa chọn. Nhạc vui hợp lúc nghĩ ý, bắt tay làm.',
-      'Bạn thích yên tĩnh hơn thì khỏi mở.'
+      'Bạn thích yên tĩnh hơn thì không cần mở.'
     ] },
     { art: 'calendar clock', title: 'Thử làm 25 phút xem', lines: [
       '3 phút: dọn chỗ, hít thở, mở nhạc.',
