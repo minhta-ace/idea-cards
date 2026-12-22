@@ -1,0 +1,130 @@
+:root {
+  --ink: #111;
+  --paper: #fff;
+  --soft: #595959;
+  --hand: 'Bradley Hand', 'Noteworthy', 'Segoe Print', 'Ink Free', casual, 'Comic Sans MS', cursive;
+  --wobble-a: 255px 18px 225px 18px / 18px 225px 18px 255px;
+  --wobble-b: 18px 225px 18px 255px / 255px 18px 225px 18px;
+}
+/* Bradley Hand lacks most Vietnamese accents; Noteworthy has them all.
+   Typed answers use it in both languages, because people may write Vietnamese in the English version. */
+:lang(vi), input, textarea, .answer { --hand: 'Noteworthy', 'Segoe Print', cursive; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font: 600 18px/1.45 var(--hand);
+}
+main {
+  max-width: 640px;
+  margin: 0 auto;
+  overflow-x: clip;
+  padding: 20px 18px calc(32px + env(safe-area-inset-bottom));
+}
+h1, h2, h3, p { margin: 0; overflow-wrap: anywhere; }
+h1 { font-size: 34px; line-height: 1.15; }
+h2 { font-size: 25px; line-height: 1.3; }
+h3 { font-size: 21px; }
+.soft { color: var(--soft); }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.between { justify-content: space-between; }
+svg { display: block; fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+
+button, .button {
+  min-height: 46px;
+  padding: 8px 18px;
+  border: 2px solid var(--ink);
+  border-radius: var(--wobble-a);
+  color: var(--ink);
+  background: var(--paper);
+  font: inherit;
+  cursor: pointer;
+}
+button.dark { color: var(--paper); background: var(--ink); }
+button.plain { padding: 8px 4px; border-color: transparent; text-decoration: underline; text-underline-offset: 4px; }
+button:active { transform: translateY(2px); }
+button:disabled { color: var(--soft); border-style: dashed; border-color: var(--soft); background: var(--paper); cursor: default; transform: none; }
+button.plain:disabled { border-color: transparent; text-decoration: none; }
+:focus-visible { outline: 3px dashed var(--ink); outline-offset: 4px; }
+
+.card {
+  border: 2.5px solid var(--ink);
+  border-radius: var(--wobble-a);
+  background: var(--paper);
+  padding: 22px;
+}
+.card:nth-child(even) { border-radius: var(--wobble-b); }
+button.card { display: flex; gap: 16px; align-items: center; width: 100%; text-align: left; }
+button.card > svg { flex: 0 0 68px; width: 68px; height: 68px; }
+button.card > div { flex: 1; min-width: 0; }
+
+label { display: grid; gap: 6px; }
+input, textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 2px solid var(--ink);
+  border-radius: var(--wobble-b);
+  color: var(--ink);
+  background: var(--paper);
+  font: 600 18px/1.45 var(--hand);
+}
+textarea { min-height: 150px; resize: vertical; line-height: 1.6; }
+::placeholder { color: var(--soft); opacity: 1; }
+
+.bar { height: 13px; margin-top: 8px; border: 2px solid var(--ink); border-radius: var(--wobble-a); overflow: hidden; }
+.bar i { display: block; height: 100%; background: repeating-linear-gradient(115deg, var(--ink) 0 3px, var(--paper) 3px 6px); }
+
+.scene { height: 92px; max-width: 100%; margin: 0 auto; }
+.about { font-size: 17px; }
+details { padding: 6px 14px; border: 2px dashed var(--ink); border-radius: 14px; }
+summary { min-height: 34px; line-height: 34px; cursor: pointer; }
+details p { padding-bottom: 8px; }
+
+/* A small pile of paper behind the question card */
+.pile { position: relative; margin: 8px 4px 12px; }
+.pile::before, .pile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--ink);
+  border-radius: var(--wobble-b);
+  background: var(--paper);
+  transform: rotate(1.6deg);
+}
+.pile::after { transform: rotate(-1.2deg); }
+.pile .card { position: relative; z-index: 1; animation: deal .22s ease-out; }
+@keyframes deal { from { transform: translateX(24px) rotate(2deg); } }
+
+.pad { width: 100%; aspect-ratio: 4 / 3; border: 2px dashed var(--ink); border-radius: 14px; touch-action: none; cursor: crosshair; }
+.sketch { width: 100%; max-width: 320px; aspect-ratio: 4 / 3; border: 1.5px solid var(--ink); border-radius: 12px; }
+.on { color: var(--paper); background: var(--ink); }
+.answer { font-family: var(--hand); white-space: pre-wrap; }
+
+a { color: var(--ink); text-underline-offset: 4px; }
+
+/* Menu bar */
+#menu { position: sticky; top: 0; z-index: 5; padding-top: env(safe-area-inset-top); border-bottom: 2.5px solid var(--ink); background: var(--paper); }
+.menu { max-width: 640px; margin: 0 auto; padding: 4px 18px; }
+.menu nav { flex-wrap: nowrap; }
+.menu nav .row { flex-wrap: nowrap; gap: 12px; }
+.menu button { font-size: 16px; white-space: nowrap; }
+.menu .brand { font-size: 20px; text-decoration: none; }
+.menu [aria-current] { text-decoration-thickness: 4px; }
+.player { flex-wrap: nowrap; padding: 4px 0 6px; border-top: 2px dashed var(--ink); }
+.player span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.icon { flex: 0 0 46px; width: 46px; padding: 8px; }
+button.icon svg { width: 26px; height: 26px; margin: 0 auto; stroke-width: 6; }
+.lead { font-size: 27px; line-height: 1.3; }
+ul { display: grid; gap: 10px; margin: 0; padding-left: 22px; }
+.songs { display: grid; margin: 0; padding: 0; list-style: none; }
+.songs li { display: flex; gap: 14px; align-items: center; padding: 12px 8px; border-bottom: 2px dashed var(--ink); }
+.songs .current { border: 2.5px solid var(--ink); border-radius: var(--wobble-a); }
+input[type=range] { padding: 0; border: 0; accent-color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) { .pile .card { animation: none; } }
+@media print {
+  .noprint { display: none !important; }
+  .card { break-inside: avoid; }
+}
