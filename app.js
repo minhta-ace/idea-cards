@@ -358,6 +358,12 @@ function board(idea) {
   });
 }
 
+const startRound = idea => button(t('Start round {round}', { round: idea.rounds.length + 1 }), () => {
+  idea.rounds.push(newRound(idea, roundOf(idea)));
+  save();
+  go(`/idea/${idea.id}`);
+});
+
 function more(idea) {
   const round = roundOf(idea);
   const testStarted = round.test.some(answered);
@@ -366,13 +372,7 @@ function more(idea) {
     body: h('div', { className: 'card fit middle' }, scene('loop flag'),
       h('h2', {}, t('Round {round}', { round: idea.rounds.length })),
       soft(testStarted ? t('A new round gives you fresh questions. Your answers so far stay in the summary.') : t('Answer a Test card to open the next round.')),
-      h('button', {
-        type: 'button', disabled: !testStarted, onclick: () => {
-          idea.rounds.push(newRound(idea, round));
-          save();
-          go(`/idea/${idea.id}`);
-        }
-      }, t('Start round {round}', { round: idea.rounds.length + 1 })),
+      testStarted && startRound(idea),
       button(t('Change who or problem'), () => go(`/idea/${idea.id}/focus`)),
       button(t('Delete idea'), () => {
         if (!confirm(t('Delete “{name}” and all its answers? This cannot be undone.', { name: title(idea) }))) return;
@@ -431,7 +431,8 @@ function deck(idea, stepIndex) {
         cards.push(...shuffle(spare).slice(0, 4).map(newCard));
         save();
         move(0);
-      }))), [iconButton('back', t('Previous card'), () => move(-1)), button(text, onward, 'dark')]);
+      }),
+      step.key === 'test' && cards.some(answered) && startRound(idea))), [iconButton('back', t('Previous card'), () => move(-1)), button(text, onward, 'dark')]);
   }
 
   const { about, example, art, lookAround = false, always } = question(step, card.q);
@@ -547,7 +548,9 @@ function summary(idea) {
   idea.rounds.forEach((round, r) => STEPS.forEach(step => {
     const cards = round[step.key].filter(answered);
     if (!cards.length) return;
-    const label = t('Round {round}: {name}', { round: r + 1, name: stepName(step) });
+    // One round needs no round number: it would repeat the same words on every card.
+    const name = `${STEPS.indexOf(step) + 1}. ${stepName(step)}`;
+    const label = idea.rounds.length > 1 ? t('Round {round} · {name}', { round: r + 1, name }) : name;
     text.push(`\n## ${label}`);
     cards.forEach(card => {
       text.push(`\n### ${questionText(idea, step, card)}`, card.text.trim());
