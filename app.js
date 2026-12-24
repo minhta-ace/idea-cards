@@ -476,7 +476,7 @@ function deck(idea, stepIndex) {
   const tool = ALL_TOOLS.find(x => x.id === TOOL_FOR[step.key][card.q]);
   const twoParts = cards.some(c => step.questions[c.q].lookAround);
   const front = h('div', { className: `card fit${animate}` },
-    scene(art),
+    drawScene(art),
     twoParts && soft(lookAround ? t('Part 1: look around and choose a problem.') : t('Part 2: understand the people you chose.')),
     h('h2', {}, ask),
     showExample ? h('p', { className: 'example' }, h('b', {}, t('Example: ')), example) : h('p', {}, fillIn(idea, about)),
