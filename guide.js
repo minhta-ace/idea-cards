@@ -12,6 +12,13 @@ const GUIDE = {
       'Leave the screen between steps. Talk to real people and bring back what you heard.',
       'Finish by reading your summary. Then choose one small action for the next day.'
     ] },
+    { art: 'puzzle star', title: 'Stuck? Use a tool', lines: [
+      'Each card suggests a thinking tool, such as an empathy map, 5 Whys or Crazy 8s. Tap its name to open the sheet.',
+      'Tap a box, then write or draw. The grey text is an example.',
+      'To see every tool for a step, tap “Tools” at the top.',
+      'You do not need them all. One tool per step is plenty.',
+      'With friends? Fill in the boxes alone first, then compare. People get more ideas that way.'
+    ] },
     { art: 'clock star', title: 'The best time of day', lines: [
       'When you feel fresh, often in the morning: Define and Test. They need clear judgement.',
       'When you feel relaxed or a little tired, often in the evening: Ideate. A wandering mind makes unusual connections.',
@@ -54,6 +61,13 @@ const GUIDE = {
       'Bí thì xem ví dụ, đổi câu khác hoặc bỏ qua, lát quay lại.',
       'Đừng ngồi mãi với điện thoại. Đi hỏi người thật rồi về ghi tiếp.',
       'Cuối buổi đọc lại phần Tóm tắt, chọn một việc nhỏ để mai làm.'
+    ] },
+    { art: 'puzzle star', title: 'Bí quá? Dùng công cụ', lines: [
+      'Thẻ nào cũng gợi ý một công cụ, như Bản đồ thấu cảm, 5 lần hỏi “Tại sao?” hay 8 ý trong 8 phút. Bấm vào tên là mở ra.',
+      'Bấm vào một ô rồi viết hoặc vẽ. Chữ màu xám là ví dụ.',
+      'Muốn xem hết công cụ của một bước thì bấm “Công cụ” ở trên cùng.',
+      'Không cần dùng hết đâu. Mỗi bước một công cụ là đủ.',
+      'Làm với bạn bè? Mỗi người tự điền trước rồi hãy so với nhau. Làm thế ra nhiều ý hơn.'
     ] },
     { art: 'clock star', title: 'Dùng lúc nào là hay nhất?', lines: [
       'Lúc tỉnh táo, thường là buổi sáng: Chọn vấn đề và Thử nghiệm, vì cần đầu óc rõ ràng.',
