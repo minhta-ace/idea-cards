@@ -26,6 +26,7 @@ function load() {
   catch { return []; }
 }
 let ideas = load();
+const ALL_TOOLS = Object.values(TOOLS).flat();
 
 function save() {
   try { localStorage.setItem(STORE, JSON.stringify(ideas)); }
@@ -83,6 +84,10 @@ function fillIn(idea, text) {
   };
   return text.replace(/\{(\w+)\}/g, (_, key) => values[key]);
 }
+const blank = () => ({ text: '', strokes: [] });
+// Tool sheets are stored per round, next to the cards: idea.tools[round][tool id].
+const toolSheet = (idea, tool) => ((idea.tools ||= {})[idea.rounds.length - 1] ||= {})[tool.id] ||= { boxes: tool.en.boxes.map(blank) };
+const toolStarted = (idea, tool, round = idea.rounds.length - 1) => !!idea.tools?.[round]?.[tool.id]?.boxes.some(answered);
 const questionText = (idea, step, card) => fillIn(idea, question(step, card.q).text);
 
 // ---------- small DOM helpers ----------
@@ -245,9 +250,17 @@ function validBackup(data) {
     Array.isArray(idea.rounds) && idea.rounds.length > 0 &&
     idea.rounds.every(round => round && STEPS.every(step =>
       Array.isArray(round[step.key]) && round[step.key].length > 0 && round[step.key].every(c =>
-        c && step.questions[c.q] && typeof c.text === 'string' && Array.isArray(c.strokes) &&
-        c.strokes.every(s => Array.isArray(s) && s.every(Number.isFinite))))));
+        validAnswer(c) && step.questions[c.q]))) && validTools(idea.tools));
 }
+const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
+const validAnswer = c => isObject(c) && typeof c.text === 'string' && Array.isArray(c.strokes) &&
+  c.strokes.every(s => Array.isArray(s) && s.every(Number.isFinite));
+const validTools = tools => tools === undefined || isObject(tools) && Object.values(tools).every(round =>
+  isObject(round) && Object.entries(round).every(([id, sheet]) => {
+    const tool = ALL_TOOLS.find(x => x.id === id);
+    return tool && isObject(sheet) && Array.isArray(sheet.boxes) && sheet.boxes.length === tool.en.boxes.length &&
+      sheet.boxes.every(validAnswer) && (sheet.spark === undefined || !!SPARKS.en[sheet.spark]);
+  }));
 
 async function restoreBackup(event) {
   const file = event.target.files[0];
@@ -396,6 +409,21 @@ function openStep(idea, stepIndex, at) {
   go(`/idea/${idea.id}/step/${stepIndex + 1}`);
 }
 
+// The back of a card, also used for the boxes of a tool.
+function answerSide(ask, card, placeholder, redraw) {
+  const mode = (text, value) => h('button', {
+    type: 'button', className: drawing === value ? 'dark' : '', 'aria-pressed': String(drawing === value),
+    onclick: () => { drawing = value; redraw(); }
+  }, text);
+  return h('div', { className: 'card answerside' },
+    h('p', { className: 'ask small' }, ask),
+    h('div', { className: 'modes' }, mode(t('Write'), false), mode(t('Draw'), true)),
+    drawing ? pad(card, save) : h('textarea', {
+      value: card.text, 'aria-label': t('Your answer'), placeholder,
+      oninput: event => { card.text = event.target.value; save(); }
+    }));
+}
+
 function deck(idea, stepIndex) {
   const step = STEPS[stepIndex];
   const cards = roundOf(idea)[step.key];
@@ -411,8 +439,9 @@ function deck(idea, stepIndex) {
   const turn = back => { answering = back; render(); if (back && !drawing) app.querySelector('textarea').focus(); };
   const deckPage = (body, actions) => page({
     heading: `${stepIndex + 1}. ${stepName(step)}`, back: () => answering ? turn(false) : go(`/idea/${idea.id}`), tabs: false,
-    action: h('span', { className: 'count' }, card ? `${position + 1}/${cards.length}` : ''),
-    body: [h('div', { className: 'ticks', 'aria-hidden': 'true' }, cards.map((c, i) => h('i', { className: `${answered(c) ? 'full' : ''} ${i === position ? 'now' : ''}` }))), body],
+    action: !answering && button(t('Tools'), () => go(`/idea/${idea.id}/tools/${stepIndex + 1}`), 'plain'),
+    body: [h('div', { className: 'ticks' }, cards.map((c, i) => h('i', { className: `${answered(c) ? 'full' : ''} ${i === position ? 'now' : ''}` })),
+      card && h('span', {}, `${position + 1}/${cards.length}`)), body],
     actions
   });
   const animate = dealt ? ' dealt' : '';
@@ -432,6 +461,7 @@ function deck(idea, stepIndex) {
         save();
         move(0);
       }),
+      button(t('Try a thinking tool'), () => go(`/idea/${idea.id}/tools/${stepIndex + 1}`)),
       step.key === 'test' && cards.some(answered) && startRound(idea))), [iconButton('back', t('Previous card'), () => move(-1)), button(text, onward, 'dark')]);
   }
 
@@ -439,26 +469,19 @@ function deck(idea, stepIndex) {
   const ask = questionText(idea, step, card);
 
   if (answering) {
-    const mode = (text, value) => h('button', {
-      type: 'button', className: drawing === value ? 'dark' : '', 'aria-pressed': String(drawing === value),
-      onclick: () => { drawing = value; turn(true); }
-    }, text);
-    return deckPage(h('div', { className: 'card answerside' },
-      h('p', { className: 'ask small' }, ask),
-      h('div', { className: 'modes' }, mode(t('Write'), false), mode(t('Draw'), true)),
-      drawing ? pad(card, save) : h('textarea', {
-        value: card.text, 'aria-label': t('Your answer'), placeholder: t('Write anything. Messy is fine.'),
-        oninput: event => { card.text = event.target.value; save(); }
-      })), [button(t('Done'), () => turn(false)), button(t('Next card →'), () => move(1), 'dark')]);
+    return deckPage(answerSide(ask, card, t('Write anything. Messy is fine.'), () => turn(true)), [button(t('Done'), () => turn(false)), button(t('Next card →'), () => move(1), 'dark')]);
   }
 
   const swaps = always ? [] : unused(step, cards, lookAround);
+  const tool = ALL_TOOLS.find(x => x.id === TOOL_FOR[step.key][card.q]);
   const twoParts = cards.some(c => step.questions[c.q].lookAround);
   const front = h('div', { className: `card fit${animate}` },
     scene(art),
     twoParts && soft(lookAround ? t('Part 1: look around and choose a problem.') : t('Part 2: understand the people you chose.')),
     h('h2', {}, ask),
     showExample ? h('p', { className: 'example' }, h('b', {}, t('Example: ')), example) : h('p', {}, fillIn(idea, about)),
+    h('button', { type: 'button', className: 'toolhint', onclick: () => openTool(idea, tool) },
+      icon(toolStarted(idea, tool) ? 'check' : 'puzzle'), h('span', {}, t('Tool: {name}', { name: tool[lang].name }))),
     h('div', { className: 'foot' },
       button(showExample ? t('Hide example') : t('See an example'), () => { showExample = !showExample; render(); }, 'plain'),
       answered(card) ? h('span', { className: 'stamp' }, icon('check'), t('Answered'))
@@ -473,6 +496,110 @@ function deck(idea, stepIndex) {
     button(answered(card) ? t('Edit my answer') : t('Answer'), () => { drawing = !card.text && card.strokes.length > 0; turn(true); }, 'dark'),
     iconButton('forward', t('Next card'), () => move(1))
   ]);
+}
+
+// ---------- thinking tools ----------
+let toolBack = null; // the screen that opened the tool
+let box = null; // the open box of a tool, or null for the whole sheet
+let timer = null; // { id, end } while a timed tool is running
+
+function openTool(idea, tool) {
+  toolBack = location.hash.slice(1);
+  drawing = false;
+  go(`/idea/${idea.id}/tool/${tool.id}`);
+}
+
+function tools(idea, stepIndex) {
+  const step = STEPS[stepIndex];
+  return page({
+    heading: t('Tools: {name}', { name: stepName(step) }), back: () => go(`/idea/${idea.id}/step/${stepIndex + 1}`), tabs: false,
+    body: h('div', { className: 'steps' }, TOOLS[step.key].map(tool =>
+      h('button', { type: 'button', className: 'step tool', onclick: () => openTool(idea, tool) },
+        icon(tool.art.split(' ')[0]),
+        h('div', {}, h('h2', {}, tool[lang].name), soft(tool[lang].what)),
+        toolStarted(idea, tool) && h('span', { role: 'img', 'aria-label': t('Started') }, icon('check')))))
+  });
+}
+
+function clockText(tool) {
+  if (timer?.id !== tool.id) return `▶ ${tool.timer}:00`;
+  const left = Math.max(0, Math.ceil((timer.end - Date.now()) / 1000));
+  return left ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : t('Time’s up!');
+}
+setInterval(() => {
+  const clock = app.querySelector('.clock');
+  const tool = clock && ALL_TOOLS.find(x => x.id === clock.dataset.tool);
+  if (tool && clock.textContent !== clockText(tool)) clock.textContent = clockText(tool);
+}, 250);
+
+// A tool is one sheet of boxes. Tap a box to fill it in.
+function toolPage(idea, tool) {
+  const words = tool[lang];
+  const sheet = toolSheet(idea, tool);
+  const stepIndex = STEPS.findIndex(step => TOOLS[step.key].includes(tool));
+  const open = i => {
+    box = i;
+    if (i !== null) drawing = sheet.boxes[i].strokes.length > 0 ? !sheet.boxes[i].text : !!tool.draw && !sheet.boxes[i].text;
+    show();
+  };
+  const show = () => { render(); if (box !== null && !drawing) app.querySelector('textarea').focus(); };
+  const clock = tool.timer && h('button', {
+    type: 'button', className: 'clock', 'aria-label': t('Timer: {n} minutes. Tap to start again.', { n: tool.timer }),
+    onclick: event => {
+      timer = { id: tool.id, end: Date.now() + tool.timer * 60000 };
+      event.currentTarget.textContent = clockText(tool);
+    }
+  }, clockText(tool));
+  if (clock) clock.dataset.tool = tool.id;
+  const deal = () => {
+    const others = SPARKS.en.map((_, i) => i).filter(i => i !== sheet.spark);
+    sheet.spark = shuffle(others)[0];
+    save();
+  };
+  if (tool.sparks && sheet.spark === undefined) deal();
+  const word = tool.sparks && SPARKS[lang][sheet.spark];
+
+  if (box !== null) {
+    const [label, prompt, example] = words.boxes[box];
+    const last = box === words.boxes.length - 1;
+    return page({
+      heading: words.name, back: () => open(null), action: clock, tabs: false,
+      body: answerSide([h('b', {}, label), ' · ', word && box === 0 ? `${word}. ` : '', fillIn(idea, prompt)], sheet.boxes[box], t('Example: ') + example, show),
+      actions: [button(t('Done'), () => open(null)), !last && button(t('Next box →'), () => open(box + 1), 'dark')]
+    });
+  }
+
+  const empty = sheet.boxes.findIndex(b => !answered(b));
+  return page({
+    heading: words.name, action: clock, tabs: false,
+    back: () => go(toolBack?.startsWith(`/idea/${idea.id}/`) ? toolBack : `/idea/${idea.id}/tools/${stepIndex + 1}`),
+    body: [
+      h('p', { className: 'how' }, fillIn(idea, words.how)),
+      word && h('div', { className: 'spark' }, h('b', {}, word),
+        !sheet.boxes.some(answered) && button(t('Another word'), () => { deal(); render(); }, 'plain')),
+      h('div', { className: `sheet cols${tool.cols}` }, words.boxes.map(([label, prompt], i) => {
+        const filled = sheet.boxes[i];
+        return h('button', { type: 'button', className: answered(filled) ? 'box filled' : 'box', onclick: () => open(i) },
+          h('b', {}, label),
+          filled.text.trim() ? h('span', { className: 'answer' }, filled.text.trim())
+            : filled.strokes.length ? svg('svg', { viewBox: '0 0 400 300', role: 'img', 'aria-label': t('Your drawing') }, ...filled.strokes.map(line))
+              : h('span', { className: 'hint' }, fillIn(idea, prompt)));
+      }))
+    ],
+    actions: [empty < 0 ? button(t('See my summary →'), () => go(`/idea/${idea.id}/summary`), 'dark')
+      : button(sheet.boxes.some(answered) ? t('Continue →') : t('Start →'), () => open(empty), 'dark')]
+  });
+}
+
+function toolCard(tool, sheet, label) {
+  // Several short boxes or sketches sit side by side, so the card fits one screen.
+  const across = tool.cols === 1 && !sheet.boxes.some(b => b.strokes.length) ? 1 : sheet.boxes.filter(b => b.strokes.length).length > 4 ? 3 : 2;
+  return h('div', { className: 'card fit' }, soft(label),
+    h('h2', {}, tool[lang].name + (tool.sparks ? `: ${SPARKS[lang][sheet.spark]}` : '')),
+    h('div', { className: `results across${across}` }, sheet.boxes.map((b, i) => answered(b) && h('div', {},
+      h('b', {}, tool[lang].boxes[i][0]),
+      b.text.trim() && h('p', { className: 'answer' }, b.text.trim()),
+      b.strokes.length > 0 && svg('svg', { viewBox: '0 0 400 300', class: 'sketch', role: 'img', 'aria-label': t('Your drawing') }, ...b.strokes.map(line))))));
 }
 
 function onSwipe(el, act) {
@@ -547,7 +674,8 @@ function summary(idea) {
   const slides = [];
   idea.rounds.forEach((round, r) => STEPS.forEach(step => {
     const cards = round[step.key].filter(answered);
-    if (!cards.length) return;
+    const used = TOOLS[step.key].filter(tool => toolStarted(idea, tool, r));
+    if (!cards.length && !used.length) return;
     // One round needs no round number: it would repeat the same words on every card.
     const name = `${STEPS.indexOf(step) + 1}. ${stepName(step)}`;
     const label = idea.rounds.length > 1 ? t('Round {round} · {name}', { round: r + 1, name }) : name;
@@ -557,12 +685,19 @@ function summary(idea) {
       if (card.strokes.length) text.push(t('(This card has a drawing. Print the summary to keep it.)'));
       slides.push(answerCard(idea, step, card, label));
     });
+    used.forEach(tool => {
+      const sheet = idea.tools[r][tool.id];
+      text.push(`\n### ${tool[lang].name}${tool.sparks ? `: ${SPARKS[lang][sheet.spark]}` : ''}`);
+      sheet.boxes.forEach((b, i) => { if (b.text.trim()) text.push(`- **${tool[lang].boxes[i][0]}** ${b.text.trim()}`); });
+      if (sheet.boxes.some(b => b.strokes.length)) text.push(t('(This card has a drawing. Print the summary to keep it.)'));
+      slides.push(toolCard(tool, sheet, label));
+    });
   }));
   return page({
     heading: t('Summary'), back: () => go(`/idea/${idea.id}`),
     body: [h('div', { className: 'printonly' }, h('h1', {}, title(idea)), facts.map(fact => h('p', {}, fact))),
       slides.length ? carousel(slides) : h('div', { className: 'card fit middle' }, scene('list pencil'),
-        h('p', {}, t('Nothing here yet. Answer a card and it will appear.')))].flat(),
+        h('p', {}, t('Nothing here yet. Answer a card or use a tool and it will appear.')))].flat(),
     actions: slides.length > 0 && [button(t('Download text'), () => download('idea-summary.md', 'text/markdown', text.join('\n'))),
       button(t('Print or PDF'), () => window.print(), 'dark')]
   });
@@ -627,6 +762,14 @@ function fitCards() {
       if (card.scrollHeight <= card.clientHeight + 1) break;
     }
   });
+  fitBoxes();
+}
+// Show as many whole lines as each box of a tool has room for.
+function fitBoxes() {
+  app.querySelectorAll('.box span').forEach(span => {
+    const room = span.parentElement.getBoundingClientRect().bottom - 8 - span.getBoundingClientRect().top;
+    span.style.webkitLineClamp = Math.max(1, Math.floor(room / parseFloat(getComputedStyle(span).lineHeight)));
+  });
 }
 // Safari's toolbars and the keyboard change the visible height, so follow it exactly.
 function fitScreen() {
@@ -653,6 +796,8 @@ function render() {
   let screen;
   if (Object.hasOwn(pages, where)) screen = pages[where]();
   else if (idea && view === 'step' && STEPS[stepIndex]) screen = deck(idea, stepIndex);
+  else if (idea && view === 'tools' && STEPS[stepIndex]) screen = tools(idea, stepIndex);
+  else if (idea && view === 'tool' && ALL_TOOLS.some(x => x.id === number)) screen = toolPage(idea, ALL_TOOLS.find(x => x.id === number));
   else if (idea && Object.hasOwn(views, view)) screen = views[view](idea);
   else screen = idea ? board(idea) : home();
   app.replaceChildren(...screen);
@@ -660,7 +805,7 @@ function render() {
   fitScreen();
   fitCards();
 }
-window.addEventListener('hashchange', () => { draft = null; render(); });
+window.addEventListener('hashchange', () => { draft = box = null; render(); });
 // Another tab changed the data: use its version so neither tab overwrites the other with old answers.
 window.addEventListener('storage', event => { if (event.key === STORE) { ideas = load(); render(); } });
 render();
